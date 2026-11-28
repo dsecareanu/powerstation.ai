@@ -103,6 +103,8 @@
   /* Motion. Set to 0ms under prefers-reduced-motion. */
   --ps-duration-fast: 120ms;
   --ps-duration-slow: 400ms;
+  /* One ease-out curve for all motion (DESIGN.md). */
+  --ps-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (prefers-color-scheme: dark) {

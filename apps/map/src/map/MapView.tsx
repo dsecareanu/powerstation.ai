@@ -7,7 +7,8 @@ import type { FlowAt } from "../data/metrics";
 import { binFor, LAYERS, type LayerId } from "../layers";
 import { layerValue, type Model, pairKey } from "../model";
 import { formatPower } from "@powerstation/ui";
-import { DOT_SPEED, dotGap, dotRadius, flowEnds } from "./flowDots";
+import { easeOut } from "./ease";
+import { DOT_GAP, DOT_SPEED, dotRadius, flowEnds } from "./flowDots";
 import { flowLabel, stateText } from "./labels";
 
 export type CountryFeature = Feature<Geometry, { code: string; name: string }>;
@@ -33,10 +34,16 @@ interface View {
   y: number;
 }
 const HOME: View = { k: 1, x: 0, y: 0 };
+/** Zoom and reset tween length, ms. */
+const ZOOM_MS = 250;
 
 export function MapView(props: Props) {
   const { geo, model, hour, flows, layer } = props;
   const [view, setView] = useState<View>(HOME);
+  // Current view, where the zoom tween is going, and the running animation frame.
+  const viewRef = useRef<View>(HOME);
+  const targetRef = useRef<View>(HOME);
+  const frameRef = useRef(0);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; view: View; moved: boolean } | null>(null);
   // viewBox units per CSS pixel, so flow dots keep their CSS size at any map width.
@@ -80,17 +87,62 @@ export function MapView(props: Props) {
     y * view.k + view.y,
   ];
 
-  const zoom = (factor: number) =>
-    setView((v) => {
-      const k = Math.min(8, Math.max(1, v.k * factor));
-      // Zoom around the centre of the view.
-      const cx = W / 2;
-      const cy = H / 2;
-      return k === 1 ? HOME : { k, x: cx - ((cx - v.x) * k) / v.k, y: cy - ((cy - v.y) * k) / v.k };
-    });
+  const show = (v: View) => {
+    viewRef.current = v;
+    setView(v);
+  };
+  const stopTween = () => {
+    cancelAnimationFrame(frameRef.current);
+    frameRef.current = 0;
+    targetRef.current = viewRef.current;
+  };
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
+
+  // Flows are placed in JS (toScreen), so a CSS transition cannot move them with the map:
+  // the view is tweened here, one setView per frame. Under reduced motion it jumps at once.
+  const animateTo = (to: View) => {
+    cancelAnimationFrame(frameRef.current);
+    frameRef.current = 0;
+    targetRef.current = to;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      show(to);
+      return;
+    }
+    const from = viewRef.current;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / ZOOM_MS));
+      if (t === 1) {
+        frameRef.current = 0;
+        show(to);
+        return;
+      }
+      const e = easeOut(t);
+      show({
+        k: from.k + (to.k - from.k) * e,
+        x: from.x + (to.x - from.x) * e,
+        y: from.y + (to.y - from.y) * e,
+      });
+      frameRef.current = requestAnimationFrame(tick);
+    };
+    frameRef.current = requestAnimationFrame(tick);
+  };
+
+  const zoom = (factor: number) => {
+    // Start from the tween's target, so fast clicks add up.
+    const v = targetRef.current;
+    const k = Math.min(8, Math.max(1, v.k * factor));
+    // Zoom around the centre of the view.
+    const cx = W / 2;
+    const cy = H / 2;
+    animateTo(
+      k === 1 ? HOME : { k, x: cx - ((cx - v.x) * k) / v.k, y: cy - ((cy - v.y) * k) / v.k },
+    );
+  };
 
   const onPointerDown = (e: PointerEvent) => {
-    drag.current = { x: e.clientX, y: e.clientY, view, moved: false };
+    stopTween();
+    drag.current = { x: e.clientX, y: e.clientY, view: viewRef.current, moved: false };
   };
   const onPointerMove = (e: PointerEvent) => {
     const d = drag.current;
@@ -103,7 +155,7 @@ export function MapView(props: Props) {
       d.moved = true;
       if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId);
     }
-    if (d.moved) setView({ ...d.view, x: d.view.x + dx, y: d.view.y + dy });
+    if (d.moved) show({ ...d.view, x: d.view.x + dx, y: d.view.y + dy });
   };
   const onPointerUp = () => {
     // Keep `moved` until the click event has run, so a drag does not select a country.
@@ -216,7 +268,7 @@ export function MapView(props: Props) {
         </button>
         <button
           type="button"
-          onClick={() => setView(HOME)}
+          onClick={() => animateTo(HOME)}
           aria-label="Reset map view"
           disabled={view.k === 1}
         >
@@ -262,12 +314,12 @@ function Flow(props: {
 
   const rPx = dotRadius(v ?? 0);
   const r = rPx * px;
-  const gap = dotGap(rPx) * px;
+  const gap = DOT_GAP * px;
   const dots = (width: number) => ({
     strokeWidth: width,
     strokeDasharray: `0.01 ${(gap - 0.01).toFixed(2)}`,
     "--gap": `${gap.toFixed(2)}px`,
-    animationDuration: `${(dotGap(rPx) / DOT_SPEED).toFixed(2)}s`,
+    animationDuration: `${(DOT_GAP / DOT_SPEED).toFixed(2)}s`,
   });
   const ring = Math.min(1.5, rPx * 0.4) * px;
   const dir = 3.5 * px; // direction mark size (reduced motion), drawn past the last dot
