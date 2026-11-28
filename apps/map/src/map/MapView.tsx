@@ -58,6 +58,16 @@ export function MapView(props: Props) {
     ro.observe(svg);
     return () => ro.disconnect();
   }, []);
+  // Pause the flow dots while the map is out of view: ~150 dot paths repaint every frame.
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [offscreen, setOffscreen] = useState(false);
+  useEffect(() => {
+    const el = mapRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setOffscreen(!entry!.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   // Projection: Lambert azimuthal equal-area centred on Europe (as EPSG:3035), fitted to the
   // countries that have data. Equal-area keeps shaded areas comparable.
@@ -181,7 +191,7 @@ export function MapView(props: Props) {
   }, [model, layer, hour, flows]);
 
   return (
-    <div class="mapview">
+    <div ref={mapRef} class={`mapview${offscreen ? " mapview--offscreen" : ""}`}>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}

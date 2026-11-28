@@ -228,6 +228,10 @@ button:disabled {
   pointer-events: none;
   animation: flow-dots linear infinite;
 }
+/* Paused while the map is out of view (MapView). */
+.mapview--offscreen .flow__dots {
+  animation-play-state: paused;
+}
 .flow__dots--halo {
   stroke: var(--map-halo);
 }
