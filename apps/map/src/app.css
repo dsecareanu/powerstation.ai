@@ -180,6 +180,11 @@ button:disabled {
 
 .flow {
   cursor: pointer;
+  transition: opacity var(--ps-duration-fast) var(--ps-ease-out);
+}
+/* With a border selected, the other flows step back so the selected one stands out. */
+.flows:has(.flow--selected) .flow:not(.flow--selected) {
+  opacity: 0.35;
 }
 .flow:focus-visible {
   outline: none;
@@ -227,6 +232,8 @@ button:disabled {
   stroke-linecap: round;
   pointer-events: none;
   animation: flow-dots linear infinite;
+  /* At a new hour the dots grow or shrink to the new MW instead of jumping. */
+  transition: stroke-width var(--ps-duration-slow) var(--ps-ease-out);
 }
 /* Paused while the map is out of view (MapView). */
 .mapview--offscreen .flow__dots {
