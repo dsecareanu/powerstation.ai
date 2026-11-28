@@ -234,7 +234,7 @@ No shadows. Depth comes from surface steps (paper → surface → sunken) and 1 
 
 ## Motion
 
-- Motion only where it explains something: flow dots show direction, numbers count when a value changes.
+- Motion only where it explains something: flow dots show direction, numbers count when a value changes, dots grow or shrink to a new hour's MW, and selecting a border dims the other flows to 35%.
 - One ease-out curve, 120 ms for controls, 400 ms for values.
 - Under `prefers-reduced-motion` everything rests: flow dots stay still and a small direction mark past the last dot shows direction.
 
