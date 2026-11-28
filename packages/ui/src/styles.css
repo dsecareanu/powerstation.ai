@@ -220,7 +220,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--ps-color-accent);
-  transition: width var(--ps-duration-slow) ease-out;
+  transition: width var(--ps-duration-slow) var(--ps-ease-out);
 }
 .ps-score__next {
   color: var(--ps-color-text-muted);

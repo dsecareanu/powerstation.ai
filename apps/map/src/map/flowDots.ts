@@ -19,10 +19,14 @@ export const DOT_MW_AT_MAX = (DOT_R_MAX / K) ** 2;
 /** Dot sizes shown in the legend. */
 export const DOT_LEGEND_MW = [1000, 3000, 6000] as const;
 
-/** Distance from one dot to the next along the path, CSS px. Larger dots sit further apart. */
-export const dotGap = (r: number): number => 2 * r + 12;
+/**
+ * Distance from one dot to the next, CSS px. One value for every flow and every hour: the gap
+ * and the animation length must not change on a running animation, or the dots jump. Wide
+ * enough that the largest dots do not touch.
+ */
+export const DOT_GAP = 2 * DOT_R_MAX + 12;
 
-/** Dot speed along the path, CSS px per second (same for every flow). */
+/** Dot speed along the path, CSS px per second (same for every flow). With DOT_GAP: 1 s a cycle. */
 export const DOT_SPEED = 28;
 
 /**

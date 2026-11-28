@@ -4,7 +4,7 @@ export interface AnimatedNumberProps {
   value: number;
   /** Formats the shown number. Default: rounded, with thousands separators. */
   format?: (n: number) => string;
-  /** Animation length in ms. Default 600. */
+  /** Animation length in ms. Default 400. */
   duration?: number;
   class?: string;
 }
@@ -26,7 +26,7 @@ function prefersReducedMotion(): boolean {
 export function AnimatedNumber({
   value,
   format = defaultFormat,
-  duration = 600,
+  duration = 400,
   class: className,
 }: AnimatedNumberProps) {
   const [shown, setShown] = useState(value);

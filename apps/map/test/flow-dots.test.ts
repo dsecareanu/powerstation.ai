@@ -6,7 +6,7 @@ import {
   DOT_MW_AT_MIN,
   DOT_R_MAX,
   DOT_R_MIN,
-  dotGap,
+  DOT_GAP,
   dotRadius,
   flowEnds,
 } from "../src/map/flowDots";
@@ -42,7 +42,8 @@ test("legend sizes are distinct and inside the area-true range", () => {
 });
 
 test("dots never touch: the gap is wider than a dot", () => {
-  for (const mw of [0, 2000, 9000]) assert.ok(dotGap(dotRadius(mw)) > 2 * dotRadius(mw));
+  assert.ok(DOT_GAP > 2 * DOT_R_MAX);
+  for (const mw of [0, 2000, 9000]) assert.ok(DOT_GAP > 2 * dotRadius(mw));
 });
 
 test("direction: dots move from exporter to importer", () => {
