@@ -11,7 +11,7 @@ Create the repo skeleton and the data contract (JSON Schema + types + mock data)
 ## Already decided
 
 - Repo: https://github.com/dsecareanu/powerstation.ai, default branch `main`. It contains only `LICENSE` (AGPL-3.0). Keep that file.
-- Connect the local folder (`~/RevTechAgency/PowerstationAI`) to this repo. The folder already holds `CLAUDE.md`, `powerstation-ai-plan.md` and `briefs/`. Commit them as the first commit on top of the existing `LICENSE`.
+- Connect the local folder (`~/RevTechAgency/ventures/PowerstationAI`) to this repo. The folder already holds `CLAUDE.md`, `powerstation-ai-plan.md` and `briefs/`. Commit them as the first commit on top of the existing `LICENSE`.
 
 - Stack: the defaults in `CLAUDE.md` are confirmed (TypeScript, Vite, MapLibre GL, pnpm).
 - Zones: store data by ENTSO-E **bidding zone** (e.g. DE-LU, IT-North, NO1–NO5). Show **countries** in the UI. Include a bidding-zone → country mapping table in `zones.json`.
