@@ -32,6 +32,7 @@ One deployable static site on the Cloudflare Worker `powerstation-site`, on its 
 ## Part 3 — Guide page (second PR)
 
 1. Source: `~/RevTechAgency/PowerstationAI-site-backup-2026-11-25/rendered/index.html` (the current live page, outside the repo). Port the guide text to `/guide/`.
+   - Note (2026-12-20): the backup folder was deleted. The guide is already ported: `apps/site/pages/guide.html`, `apps/site/src/guide-meta.ts` and `apps/map/src/Guide.tsx`.
 2. Drop the "domain for sale" banner, the offer form and the HubSpot script. Drop the RSS news feed (it needs a backend; write it in `IDEAS.md`).
 3. Edit the copy to the CLAUDE.md writing rules: short sentences, plain English, no political framing, none of the banned words, credit sources by name with links (e.g. IEA "Energy and AI", 2025). Mark figures you could not check `[Unverified]` in the PR description, not in the page. Keep the page title and meta description close to the current ones (search value).
 4. Link the guide to the map and the calculator where it fits ("try it with real data").
