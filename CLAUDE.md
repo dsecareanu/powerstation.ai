@@ -104,7 +104,7 @@ Do not add features outside your session brief. Write ideas in `IDEAS.md` instea
   - One PR at a time, never `--admin`. After the merge: confirm the preview shows the change, and tell Daniel so the orchestrator knows that open PRs need "Update branch".
 - Do not edit files owned by another workstream. If you need a change there, write it in your PR description.
 - `main` is protected (ruleset "Protect main"): PR only, CI check `check` must pass on an up-to-date branch, no force push. Never merge with `--admin` or another bypass.
-- Never edit, commit or switch branches in the main checkout (`~/RevTechAgency/ventures/PowerstationAI`). If your session starts there, first run `git worktree add -b ws/<letter>-<name> ../PowerstationAI-worktrees/ws-<letter>-<name> main` and work only in that folder.
+- Never edit, commit or switch branches in the main checkout (`~/RevTechAgency/ventures/PowerstationAI`). If your session starts there, first run `git worktree add -b ws/<letter>-<name> .worktrees/ws-<letter>-<name> main` and work only in that folder. Worktrees live in `.worktrees/` inside the main checkout (git-ignored).
 - `pnpm-lock.yaml` conflict: take main's version, run `pnpm install`, commit. Never hand-edit it.
 - Stacked PR (base = another `ws/` branch): after the base merges, change the base to `main`. Branches are not deleted on merge.
 - After any merge to `main`, open PRs fall behind and cannot merge. Update the branch (GitHub "Update branch", or `gh api -X PUT repos/dsecareanu/powerstation.ai/pulls/<n>/update-branch`), then wait for `check`. The API can return a GraphQL error and still succeed: read the branch head before you retry.
