@@ -11,6 +11,7 @@ import {
   type DataFile,
   type DataState,
   type FlowsFile,
+  type ForecastsFile,
   type FuelType,
   type GenerationFile,
   type TimeSeries,
@@ -250,6 +251,30 @@ export function mergeGeneration(
     zones.push({ zone: id, load, generation });
   }
   return { ...fresh, window: { start: iso(ctx.startMs), end: iso(ctx.nowMs) }, zones };
+}
+
+/**
+ * Adds the old load forecast of the `missed` zones (request failed or not done) to the fresh
+ * file, for the hours that are still ahead. Zones that ENTSO-E answered are never changed.
+ */
+export function mergeForecasts(
+  old: ForecastsFile | null,
+  fresh: ForecastsFile,
+  missed: readonly string[],
+  ctx: Pick<MergeContext, "zones">,
+): ForecastsFile {
+  const known = new Set(ctx.zones.zones.map((z) => z.id));
+  const freshIds = new Set(fresh.zones.map((z) => z.zone));
+  const startMs = Date.parse(fresh.window.start);
+  const endMs = Date.parse(fresh.window.end);
+  const kept: ForecastsFile["zones"] = [];
+  for (const z of old?.zones ?? []) {
+    if (!missed.includes(z.zone) || !known.has(z.zone) || freshIds.has(z.zone)) continue;
+    const load = mergeTimeSeries(z.load, undefined, startMs, endMs);
+    // Load only: wind and solar forecasts are restricted data and are not carried over.
+    if (!isEmpty(load)) kept.push({ zone: z.zone, load, generation: {} });
+  }
+  return { ...fresh, zones: [...fresh.zones, ...kept] };
 }
 
 // ---------- 7-day files ----------

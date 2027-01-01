@@ -53,6 +53,11 @@ export interface RunOptions {
   concurrency?: number;
   /** A progress line every this many requests. Default 50. */
   progressEvery?: number;
+  /**
+   * When this signal aborts, the run stops waiting for ENTSO-E and builds the files from the
+   * requests that are done. Use it only if the result is merged into existing files.
+   */
+  stop?: AbortSignal;
 }
 
 export type Dataset = "flows" | "capacity" | "generation" | "forecasts";
@@ -62,11 +67,25 @@ export interface RunResult {
   warnings: Warnings;
   requests: number;
   failedRequests: number;
+  /** Requests that were not done when `stop` aborted. */
+  skippedRequests: number;
+  /** Zones whose load forecast request failed or was not done. */
+  missedForecastZones: string[];
 }
 
 const DAY_MS = 24 * HOUR_MS;
 /** The run fails when more than this share of requests fail. */
 export const MAX_FAILED_SHARE = 0.5;
+
+/**
+ * The list, started at another item each hour. A run that stops early leaves out the end of
+ * the list, so this way it is not the same borders every time.
+ */
+export function rotateByHour<T>(items: readonly T[], nowMs: number): T[] {
+  if (items.length === 0) return [];
+  const first = (Math.floor(nowMs / HOUR_MS) * 37) % items.length;
+  return [...items.slice(first), ...items.slice(0, first)];
+}
 
 interface Task {
   key: string;
@@ -91,6 +110,8 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
   };
 
   // ---------- 1. list every request ----------
+  // Order: flows, then the zone data, then capacity. A run that stops early leaves out the end.
+  // Capacity can wait best: it is published a day ahead, so the old file still covers today.
   const flowKinds = [
     { kind: "physical" as const, query: physicalFlowQuery, end: nowMs },
     { kind: "scheduled" as const, query: scheduledQuery, end: end24 },
@@ -108,16 +129,12 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
     tasks.push({ key, label: key, params: query(eicOf(from), eicOf(to), start30, endMs) });
   };
   for (const k of flowKinds) {
-    for (const [a, b] of pairs) {
+    for (const [a, b] of rotateByHour(pairs, nowMs)) {
       addDirection(k.kind, a, b, k.query, k.end);
       addDirection(k.kind, b, a, k.query, k.end);
     }
   }
-  for (const [a, b] of has("capacity") ? pairs : []) {
-    addDirection("capacity", a, b, capacityQuery, end24);
-    addDirection("capacity", b, a, capacityQuery, end24);
-  }
-  for (const z of zones.zones) {
+  for (const z of rotateByHour(zones.zones, nowMs)) {
     const id = eicOf(z.id);
     if (includeRestricted && has("generation")) {
       tasks.push({
@@ -146,12 +163,23 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
       }
     }
   }
+  for (const [a, b] of has("capacity") ? rotateByHour(pairs, nowMs) : []) {
+    addDirection("capacity", a, b, capacityQuery, end24);
+    addDirection("capacity", b, a, capacityQuery, end24);
+  }
 
   // ---------- 2. run them, a few at a time ----------
   // A request that fails after the client's retries is recorded and the run goes on.
   // RateLimitStop (second HTTP 429 ban) stops the whole run.
+  // After `stop`, requests that wait for an answer are left alone and no new ones start.
   const docs = new Map<string, ParsedDocument>();
   const failed = new Set<string>();
+  const skipped = new Set<string>();
+  const { stop } = opts;
+  const stopped = new Promise<"stopped">((resolve) => {
+    if (stop?.aborted) resolve("stopped");
+    else stop?.addEventListener("abort", () => resolve("stopped"), { once: true });
+  });
   const progress = new Progress({
     total: tasks.length,
     every: opts.progressEvery ?? 50,
@@ -168,8 +196,16 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
   progress.start();
   try {
     await runPool(tasks, opts.concurrency ?? 3, async (task) => {
+      if (stop?.aborted) {
+        skipped.add(task.key);
+        return;
+      }
       try {
-        const doc = await client.fetchDocument(task.params);
+        const doc = await Promise.race([client.fetchDocument(task.params), stopped]);
+        if (doc === "stopped") {
+          skipped.add(task.key);
+          return;
+        }
         docs.set(task.key, doc);
         progress.tick(doc.series.length > 0);
       } catch (err) {
@@ -187,15 +223,25 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
   } finally {
     progress.stop();
   }
-  if (tasks.length > 0 && failed.size / tasks.length > MAX_FAILED_SHARE) {
+  if (skipped.size > 0) {
+    const message = `time limit reached: ${skipped.size} of ${tasks.length} requests not done; old values kept where there are any`;
+    log(`Warning: ${message}`);
+    warnings.add("time-limit", message);
+    if (docs.size === 0) throw new Error("Time limit reached before any answer. No files built.");
+  }
+  const tried = tasks.length - skipped.size;
+  if (tried > 0 && failed.size / tried > MAX_FAILED_SHARE) {
     throw new Error(
-      `${failed.size} of ${tasks.length} ENTSO-E requests failed (more than ${MAX_FAILED_SHARE * 100}%). No files built.`,
+      `${failed.size} of ${tried} ENTSO-E requests failed (more than ${MAX_FAILED_SHARE * 100}%). No files built.`,
     );
   }
 
-  /** The parsed document, or "failed". Logs one warning per series with left-out content. */
+  /**
+   * The parsed document, or "failed" (also for a request that was not done).
+   * Logs one warning per series with left-out content.
+   */
   const result = (key: string): ParsedDocument | "failed" => {
-    if (failed.has(key)) return "failed";
+    if (failed.has(key) || skipped.has(key)) return "failed";
     const doc = docs.get(key)!;
     doc.series.forEach((s, i) => {
       if (s.problems.length === 0) return;
@@ -254,10 +300,13 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
       if (ab === "failed" || ba === "failed") {
         // Netting one direction alone would give a wrong value: leave the border out of
         // this run. The merge keeps the previous file's values; new hours stay missing.
-        warnings.add(
-          `failed-border:${k.kind}:${a}|${b}`,
-          `${k.kind} ${a}-${b}: a request failed; border not updated in this run`,
-        );
+        // Requests that were not done have one warning together (time-limit).
+        if (failed.has(dirKey(k.kind, a, b)) || failed.has(dirKey(k.kind, b, a))) {
+          warnings.add(
+            `failed-border:${k.kind}:${a}|${b}`,
+            `${k.kind} ${a}-${b}: a request failed; border not updated in this run`,
+          );
+        }
         continue;
       }
       const net = netBorder(ab, ba);
@@ -306,6 +355,7 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
   // ---------- generation and load (restricted) ----------
   const generation: ZoneSeries<FuelType>[] = [];
   const forecasts: ZoneSeries<"solar" | "wind_offshore" | "wind_onshore">[] = [];
+  const missedForecastZones: string[] = [];
   const EMPTY: ParsedDocument = { empty: true, series: [] };
   for (const z of zones.zones) {
     if (includeRestricted && has("generation")) {
@@ -333,7 +383,10 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
     const lf = result(`load forecast ${z.id}`);
     const wsRaw = includeRestricted ? result(`wind/solar forecast ${z.id}`) : EMPTY;
     const ws = wsRaw === "failed" ? EMPTY : wsRaw;
-    if (lf === "failed") continue; // no forecast for this zone in this run
+    if (lf === "failed") {
+      missedForecastZones.push(z.id); // the merge keeps the old forecast
+      continue;
+    }
     if (lf.series.length > 0 || ws.series.length > 0) {
       const loadSteps = mergeSeries(lf.series, warnings, `${z.id} load forecast`);
       const gens = buildForecastGeneration(ws.series, nowMs, end24, warnings, z.id);
@@ -366,5 +419,12 @@ export async function runBackfill(opts: RunOptions): Promise<RunResult> {
     files[DATA_PATHS.generation30d] = generationFile(generation, start30, nowMs, generatedAt);
   }
   files[DATA_PATHS.status] = statusFile(files, generatedAt, warnings);
-  return { files, warnings, requests: tasks.length, failedRequests: failed.size };
+  return {
+    files,
+    warnings,
+    requests: tasks.length,
+    failedRequests: failed.size,
+    skippedRequests: skipped.size,
+    missedForecastZones,
+  };
 }

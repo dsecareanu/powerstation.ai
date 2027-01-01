@@ -1,7 +1,8 @@
 // Hourly update: fetches recent ENTSO-E data, merges it into the rolling files
 // that are now on R2, and writes the result to <out>/v1/... It does not upload.
 // Usage: tsx scripts/update.ts [--now <ISO>] [--recent-hours 48] [--include-restricted]
-//                              [--out <dir>]
+//                              [--max-minutes <n>] [--out <dir>]
+// --max-minutes: after this time, stop fetching and write what is there. Old values stay for the rest.
 // Needs ENTSOE_TOKEN and the R2 settings (read access). See pipeline/README.md.
 // If the 30-day file of a dataset is absent on R2 (first run), it fetches all 30 days for it.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +15,7 @@ import {
   type CapacityFile,
   type DataFile,
   type FlowsFile,
+  type ForecastsFile,
   type GenerationFile,
   type StatusFile,
 } from "@powerstation/schema";
@@ -23,6 +25,7 @@ import {
   cutGeneration,
   mergeCapacity,
   mergeFlows,
+  mergeForecasts,
   mergeGeneration,
   parseExisting,
 } from "../src/build/merge";
@@ -47,6 +50,7 @@ async function main(): Promise<void> {
       now: { type: "string" },
       "recent-hours": { type: "string", default: "48" },
       "include-restricted": { type: "boolean", default: false },
+      "max-minutes": { type: "string" },
       out: { type: "string" },
     },
   });
@@ -61,6 +65,12 @@ async function main(): Promise<void> {
   if (!Number.isInteger(recentHours) || recentHours < 1 || recentHours > 24 * 30) {
     throw new Error("--recent-hours must be a whole number from 1 to 720");
   }
+  const maxMinutes = args["max-minutes"] === undefined ? null : Number(args["max-minutes"]);
+  if (maxMinutes !== null && !(maxMinutes > 0)) {
+    throw new Error("--max-minutes must be a number above 0");
+  }
+  const timeLimit = new AbortController();
+  if (maxMinutes !== null) setTimeout(() => timeLimit.abort(), maxMinutes * 60_000).unref();
   const nowInput = args.now ? Date.parse(args.now) : Date.now();
   if (Number.isNaN(nowInput)) throw new Error("--now is not a valid date");
   const nowMs = Math.floor(nowInput / HOUR_MS) * HOUR_MS;
@@ -99,6 +109,13 @@ async function main(): Promise<void> {
       )
     : null;
 
+  const oldForecasts = parseExisting<ForecastsFile>(
+    await downloadFile(r2, DATA_PATHS.forecasts24h),
+    "forecasts",
+    DATA_PATHS.forecasts24h,
+    log,
+  );
+
   const wanted: [Dataset, unknown][] = [
     ["flows", oldFlows],
     ["capacity", oldCapacity],
@@ -110,12 +127,16 @@ async function main(): Promise<void> {
 
   const client = new EntsoeClient({ token: process.env["ENTSOE_TOKEN"]!, log });
   const base = { client, zones, pairs, nowMs, includeRestricted, generatedAt, log };
-  // The forecasts are always fresh, so they come with the recent run.
+  // A 30-day fetch must be complete: later runs fetch only recent hours and would never fill
+  // the gaps. So the time limit counts only when every 30-day file exists.
+  const stop = full.length === 0 ? timeLimit.signal : undefined;
+  // The forecasts are fetched in every run, so they come with the recent run.
   const recentRun = await runBackfill({
     ...base,
     days: 30,
     hours: recentHours,
     only: [...recent, "forecasts"],
+    ...(stop ? { stop } : {}),
   });
   const fullRun =
     full.length > 0 ? await runBackfill({ ...base, days: 30, only: full }) : undefined;
@@ -136,7 +157,12 @@ async function main(): Promise<void> {
     fresh(DATA_PATHS.capacity30d) as CapacityFile,
     ctx,
   );
-  files[DATA_PATHS.forecasts24h] = recentRun.files[DATA_PATHS.forecasts24h]!;
+  files[DATA_PATHS.forecasts24h] = mergeForecasts(
+    oldForecasts,
+    recentRun.files[DATA_PATHS.forecasts24h] as ForecastsFile,
+    recentRun.missedForecastZones,
+    ctx,
+  );
   // Static reference data, written every run so it never goes missing on R2.
   files[DATA_PATHS.emissionFactors] = emissionFactorsFile(SCHEMA_VERSION, generatedAt);
   if (includeRestricted) {
@@ -177,13 +203,23 @@ async function main(): Promise<void> {
   log(
     `Files written to ${outDir} (${client.requestCount} ENTSO-E requests, ${failedRequests} failed).`,
   );
+  if (recentRun.skippedRequests > 0 && process.env["GITHUB_ACTIONS"]) {
+    // Shown on the run's page, so a partial update is easy to see.
+    log(
+      `::warning title=Partial update::${recentRun.skippedRequests} of ${recentRun.requests} ENTSO-E requests were not done in ${maxMinutes} minutes. Old values are kept for them.`,
+    );
+  }
   if (warningList.length > 0) {
     log(`\n${warningList.length} warning(s):`);
     for (const w of warningList) log(`  - ${w.message}${w.count > 1 ? ` (x${w.count})` : ""}`);
   }
 }
 
-main().catch((err: Error) => {
-  console.error(`Error: ${err.message}`);
-  process.exit(1);
-});
+main().then(
+  // Exit now: after the time limit, a request that nobody waits for could keep the process alive.
+  () => process.exit(0),
+  (err: Error) => {
+    console.error(`Error: ${err.message}`);
+    process.exit(1);
+  },
+);

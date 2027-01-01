@@ -5,11 +5,13 @@ import {
   DATA_PATHS,
   type DataFile,
   type FlowsFile,
+  type ForecastsFile,
   type GenerationFile,
 } from "@powerstation/schema";
 import { iso } from "../src/build/files";
 import { validateAll } from "../src/build/output";
-import { runBackfill, type RunOptions } from "../src/build/run";
+import { mergeFlows, mergeForecasts } from "../src/build/merge";
+import { rotateByHour, runBackfill, type RunOptions } from "../src/build/run";
 import { EntsoeClient, type FetchFn } from "../src/entsoe/client";
 import { ZONE_REFERENCE } from "../reference/zones";
 import {
@@ -356,4 +358,107 @@ test("a Point without a quantity in a response: missing hour and a warning, no c
   assert.equal(bn.series.states[0], "missing");
   assert.equal(bn.series.values[1], 50);
   assert.equal(logs.filter((l) => l.startsWith("Warning: physical BE -> NL")).length, 1);
+});
+
+// ---------- time limit ----------
+/** Answers the first `answers` requests. The next one aborts the run and never gets an answer. */
+async function runWithStop(answers: number, extra: Partial<RunOptions> = {}) {
+  const controller = new AbortController();
+  const asked: string[] = [];
+  const fetchFn: FetchFn = (url) => {
+    const p = new URL(url).searchParams;
+    asked.push(p.get("documentType")!);
+    if (asked.length > answers) {
+      controller.abort();
+      return new Promise(() => {});
+    }
+    return Promise.resolve({ status: 200, text: async () => respond(p) });
+  };
+  const client = new EntsoeClient({
+    token: "t",
+    fetchFn,
+    sleep: async () => {},
+    clock: () => 0,
+    maxPerSecond: 1e9,
+    maxPerMinute: 1e9,
+  });
+  const result = await runBackfill({
+    client,
+    zones,
+    pairs,
+    nowMs: NOW,
+    days: 30,
+    hours: 48,
+    includeRestricted: false,
+    generatedAt: "2026-11-25T12:30:00Z",
+    concurrency: 1,
+    stop: controller.signal,
+    ...extra,
+  });
+  return { ...result, asked };
+}
+
+test("time limit: flows and forecasts come before capacity, and the files are valid", async () => {
+  const r = await runWithStop(7);
+  // 4 flow directions, 3 load forecasts, then the capacity request that gets no answer.
+  assert.deepEqual(r.asked, ["A11", "A11", "A11", "A11", "A65", "A65", "A65", "A61"]);
+  assert.equal(r.skippedRequests, 4);
+  assert.equal(r.failedRequests, 0);
+  assert.deepEqual(validateAll(r.files, zones), []);
+  assert.equal(get<FlowsFile>(r.files, DATA_PATHS.flows30d).borders.length, 2);
+  assert.equal(get<ForecastsFile>(r.files, DATA_PATHS.forecasts24h).zones.length, 3);
+  assert.deepEqual(r.missedForecastZones, []);
+  const limit = r.warnings.list().filter((w) => w.message.includes("time limit"));
+  assert.equal(limit.length, 1);
+  assert.match(limit[0]!.message, /4 of 11 requests not done/);
+});
+
+test("time limit: a border with one direction done is left out and keeps its old values", async () => {
+  const old = (await run(false)).files;
+  const r = await runWithStop(3);
+  const fresh = get<FlowsFile>(r.files, DATA_PATHS.flows30d);
+  assert.equal(fresh.borders.length, 1);
+  assert.ok(!r.warnings.list().some((w) => w.message.includes("a request failed")));
+
+  const ctx = { startMs: NOW - 30 * 24 * H, nowMs: NOW, zones };
+  const oldFlows = get<FlowsFile>(old, DATA_PATHS.flows30d);
+  assert.deepEqual(mergeFlows(oldFlows, fresh, ctx).borders, oldFlows.borders);
+});
+
+test("time limit: a missed zone keeps its old load forecast for the hours ahead", async () => {
+  const old = get<ForecastsFile>((await run(false)).files, DATA_PATHS.forecasts24h);
+  const r = await runWithStop(5, { nowMs: NOW + 2 * H });
+  const fresh = get<ForecastsFile>(r.files, DATA_PATHS.forecasts24h);
+  assert.equal(fresh.zones.length, 1);
+  assert.equal(r.missedForecastZones.length, 2);
+
+  const merged = mergeForecasts(old, fresh, r.missedForecastZones, { zones });
+  assert.deepEqual(merged.zones.map((z) => z.zone).sort(), ["BE", "FR", "NL"]);
+  assert.deepEqual(validateAll({ [DATA_PATHS.forecasts24h]: merged }, zones), []);
+  const kept = merged.zones.find((z) => z.zone === r.missedForecastZones[0])!;
+  assert.equal(kept.load.start, iso(NOW + 2 * H));
+  assert.equal(kept.load.values.length, 24);
+  assert.equal(kept.load.values.filter((v) => v !== null).length, 22);
+  assert.deepEqual(kept.load.states.slice(-2), ["missing", "missing"]);
+  // A zone that ENTSO-E answered without data does not get old values back.
+  assert.equal(mergeForecasts(old, fresh, [], { zones }).zones.length, 1);
+});
+
+test("time limit before any answer: the run fails", async () => {
+  await assert.rejects(runWithStop(0), /before any answer/);
+});
+
+test("rotateByHour: same items, another start each hour", () => {
+  const items = Array.from({ length: 98 }, (_, i) => i);
+  const a = rotateByHour(items, NOW);
+  const b = rotateByHour(items, NOW + H);
+  assert.deepEqual(
+    [...a].sort((x, y) => x - y),
+    items,
+  );
+  assert.notEqual(a[0], b[0]);
+  // Half of the list per run reaches every item within 3 runs.
+  const seen = [0, 1, 2].flatMap((h) => rotateByHour(items, NOW + h * H).slice(0, 49));
+  assert.equal(new Set(seen).size, 98);
+  assert.deepEqual(rotateByHour([], NOW), []);
 });
