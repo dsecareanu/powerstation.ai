@@ -98,7 +98,7 @@ Romania, 1,000 MW, 2027-01-01T05:00Z, live files. MW, rounded:
 
 Net: 598 MW export becomes 402 MW import. Put these numbers in the test itself. Do not commit live data files.
 
-The same rule over 30 days of live data gives a result for all 35 countries on the map. At 1 GW, 28 of them have room in every counted hour. At 3 GW, 10 do. So 1 GW often looks undramatic, and that is a valid result: do not tune the rule to make it look worse. It is also why 3 GW is in the size list.
+The same rule over 30 days of live data gives a result for all 35 countries on the map. At 1 GW, 25 of them have room in every counted hour. At 3 GW, 9 do. So 1 GW often looks undramatic, and that is a valid result: do not tune the rule to make it look worse. It is also why 3 GW is in the size list.
 
 ### Link
 
