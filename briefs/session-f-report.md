@@ -12,7 +12,7 @@ Date: 2027-01-01. Branch: `ws/f-place-on-map`. Brief: `session-f-place-on-map.md
 - `flows/rolling-30d.json` loads only when a data center is placed.
 - Fix: `aggregateCapacity()` leaves out a country direction when one of its zone borders has no published capacity. "How full is this border?" now shows "No data" there instead of a share of a partial capacity (example: Germany to Denmark).
 
-## Assumptions (the brief's three questions were not answered)
+## Defaults (confirmed by Daniel, 2027-01-01)
 
 1. Borders without published capacity use the highest measured flow of the last 30 days, labelled as that.
 2. A load share needs at least 12 forecast hours. Constant `MIN_FORECAST_HOURS`, in both apps.
