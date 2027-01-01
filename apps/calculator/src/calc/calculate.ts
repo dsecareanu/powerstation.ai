@@ -4,9 +4,11 @@ import {
   type BorderSeries,
   type Datacenter,
   type DirectedCapacity,
+  type ForecastsFile,
   type FuelType,
   type ZoneGeneration,
 } from "@powerstation/schema";
+import { expectedLoad } from "./expectedLoad";
 import { HOUR_MS, isoHour, sampleAt } from "./series";
 import {
   MERIT_ORDER,
@@ -40,6 +42,8 @@ export interface CalcInput {
   emissionFactors: EmissionFactors | undefined;
   /** Undefined = the data center list is not available. */
   datacenters: Datacenter[] | undefined;
+  /** Day-ahead load forecast. Used only when generation is missing. Undefined = not available. */
+  forecasts?: Pick<ForecastsFile, "window" | "zones"> | undefined;
 }
 
 interface Hour {
@@ -241,7 +245,8 @@ export function calculate(input: CalcInput): CalcResult {
   const datacenters = input.datacenters ? summariseDatacenters(input.datacenters) : null;
 
   if (!generation) {
-    // No generation file: never estimate load or the mix. Only pressure needs no generation.
+    // No generation file: never estimate load or the mix. Pressure needs no generation, and the
+    // day-ahead forecast gives a share of expected demand.
     const all: { ms: number }[] = [];
     for (let ms = startMs; ms < endMs; ms += HOUR_MS) all.push({ ms });
     const p = capacity ? computePressure(all, input, capacity) : null;
@@ -255,6 +260,7 @@ export function calculate(input: CalcInput): CalcResult {
       modelledInputHours: p ? p.modelledMs.size : 0,
       dataWindow: null,
       load: null,
+      expectedLoad: expectedLoad(input.forecasts, zone, sizeMw),
       imports: null,
       pressure: p ? p.result : null,
       carbon: null,
@@ -295,6 +301,7 @@ export function calculate(input: CalcInput): CalcResult {
     totalHours,
     validHours,
     hoursWithoutData: totalHours - validHours,
+    expectedLoad: null,
     datacenters,
   };
   if (validHours === 0) {

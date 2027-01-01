@@ -4,6 +4,7 @@ import {
   type EmissionFactorsFile,
 } from "@powerstation/schema";
 import { PRESSURE_THRESHOLD } from "../calc/calculate";
+import { MIN_FORECAST_HOURS } from "../calc/expectedLoad";
 import { formatInt, fuelLabel } from "../format";
 
 export function Method(props: { emissionFactors: EmissionFactorsFile | undefined }) {
@@ -22,8 +23,8 @@ export function Method(props: { emissionFactors: EmissionFactorsFile | undefined
           load equals its size.
         </li>
         <li>
-          We use past hours only. Each hour has its own data. Hours with a missing value are left
-          out of all results, and the page counts them.
+          We use past hours only, except for the share of expected demand. Each hour has its own
+          data. Hours with a missing value are left out of all results, and the page counts them.
         </li>
         <li>
           Hours with a modelled input value (one the pipeline filled in, with a stated method) stay
@@ -37,6 +38,15 @@ export function Method(props: { emissionFactors: EmissionFactorsFile | undefined
         with data. The homes comparison is size x 8,760 hours, divided by the yearly electricity use
         of an average household in that country (Eurostat, 2024). Without a figure for the country,
         we use the average EU household and say so.
+      </p>
+      <h3>Share of expected demand</h3>
+      <p>
+        Measured load is not published here yet. Until it is, we divide the data center size by the
+        average, and by the highest, day-ahead demand forecast for the next 24 hours. Grid operators
+        publish this forecast the day before. It is not measured demand, and it does not follow the
+        period you picked. Hours without a forecast are skipped, and the page shows how many hours
+        it used. With fewer than {MIN_FORECAST_HOURS} hours there is no result. When night hours are
+        the missing ones, the average is a little too high, so the share is a little too low.
       </p>
       <h3>Hours that need imports</h3>
       <p>

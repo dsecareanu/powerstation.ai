@@ -62,6 +62,27 @@ export interface CarbonResult {
   proxyFuels: { fuel: FuelType; value: number; note: string | undefined }[];
 }
 
+/** Size against the day-ahead load forecast. Hours without a forecast are skipped and counted. */
+export type ExpectedLoadResult =
+  | {
+      /** Too few hours with a forecast, or the zone is not in the file. */
+      available: false;
+      hoursUsed: number;
+      totalHours: number;
+    }
+  | {
+      available: true;
+      hoursUsed: number;
+      totalHours: number;
+      /** Window of the forecast file, UTC ISO 8601. */
+      window: { start: string; end: string };
+      meanMw: number;
+      maxMw: number;
+      /** size / mean forecast load, a ratio (0.1 = 10%). */
+      shareOfMean: number;
+      shareOfMax: number;
+    };
+
 export interface CalcResult {
   zone: string;
   sizeMw: number;
@@ -87,6 +108,11 @@ export interface CalcResult {
     shareOfMean: number;
     shareOfMax: number;
   } | null;
+  /**
+   * Stand-in for `load` while measured load is not published. Null when `load` can be computed
+   * (measured wins, never both) or when the forecast file is not available.
+   */
+  expectedLoad: ExpectedLoadResult | null;
   imports: {
     /** Hours that need imports with the data center. */
     hoursWith: number;

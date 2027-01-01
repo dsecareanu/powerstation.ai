@@ -73,6 +73,20 @@ export function homesInfo(
   };
 }
 
+/** "16 of 24 hours have a forecast" */
+export const forecastHours = (r: { hoursUsed: number; totalHours: number }): string =>
+  `${r.hoursUsed} of ${hours(r.totalHours)} ${r.hoursUsed === 1 ? "has" : "have"} a forecast`;
+
+/** Why there is no share of expected demand. Null = the forecast file could not be loaded. */
+export function expectedLoadMissingReason(
+  r: { hoursUsed: number; totalHours: number } | null,
+): string {
+  if (!r) return GENERATION_MISSING_REASON;
+  if (r.hoursUsed === 0) return FORECAST_MISSING_REASON;
+  return `Only ${forecastHours(r)}. That is too few for an average.`;
+}
+
 /** Plain reasons shown with the "No data" state when an optional file is not available. */
 export const GENERATION_MISSING_REASON = "Generation mix is not published yet.";
+export const FORECAST_MISSING_REASON = "No demand forecast is published for this zone.";
 export const DATACENTERS_MISSING_REASON = "The data center list is not published yet.";

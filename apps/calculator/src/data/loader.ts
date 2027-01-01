@@ -5,6 +5,7 @@ import {
   type DatacentersFile,
   type EmissionFactorsFile,
   type FlowsFile,
+  type ForecastsFile,
   type GenerationFile,
   type StatusFile,
   type ZonesFile,
@@ -103,6 +104,10 @@ export async function loadPeriod(period: Period): Promise<PeriodData> {
  */
 export const loadCapacity = (): Promise<CapacityFile | undefined> =>
   optional(() => loadFile(DATA_PATHS.capacity30d, "capacity"));
+
+/** Day-ahead load forecast. Undefined when the file cannot be loaded: the load share then shows "No data". */
+export const loadForecasts = (): Promise<ForecastsFile | undefined> =>
+  optional(() => loadFile(DATA_PATHS.forecasts24h, "forecasts"));
 
 /** Emission factors per fuel. Undefined when the file cannot be loaded (carbon is then "not available"). */
 export const loadEmissionFactors = (): Promise<EmissionFactorsFile | undefined> =>

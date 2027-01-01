@@ -5,6 +5,8 @@ import {
   GENERATION_MISSING_REASON,
   describePeakPressure,
   directionLabel,
+  expectedLoadMissingReason,
+  forecastHours,
   formatInt,
   formatShare,
   formatUtc,
@@ -36,8 +38,13 @@ export function summariseZone(z: SummaryZone): string {
   const lines: string[] = [];
   lines.push(`A ${formatPower(r.sizeMw)} data center in ${z.name} (${z.homesText}):`);
   if (r.generationMissing) {
+    const e = r.expectedLoad;
     lines.push(
-      `- Share of load, imports, carbon intensity and likely extra source: no data. ${GENERATION_MISSING_REASON}`,
+      e?.available
+        ? `- Share of expected demand: ${formatShare(e.shareOfMean)} of the average, ` +
+            `${formatShare(e.shareOfMax)} of the highest (day-ahead forecast, ${forecastHours(e)}).`
+        : `- Share of expected demand: no data. ${expectedLoadMissingReason(e)}`,
+      `- Imports, carbon intensity and likely extra source: no data. ${GENERATION_MISSING_REASON}`,
     );
   }
   if (r.load) {
@@ -94,7 +101,10 @@ export function summarise(
   mock: boolean,
 ): string {
   const parts = zones.map(summariseZone);
-  const note = `Modelled estimate from past data (${period}), flat load, zone level.`;
+  const forecast = zones.some((z) => z.result.expectedLoad?.available)
+    ? " The share of expected demand uses the day-ahead forecast."
+    : "";
+  const note = `Modelled estimate from past data (${period}), flat load, zone level.${forecast}`;
   const demo = mock ? "\nDemo data: these numbers are not real." : "";
   return `${parts.join("\n\n")}\n\n${note}${demo}\n${link}`;
 }
