@@ -129,7 +129,12 @@ export function Timeline(props: Props) {
               <span class="timeline__now" style={{ left: `${pct(nowHour)}%` }} title="Now" />
             ) : null}
             {days.map((d) => (
-              <span key={d} class="timeline__day" style={{ left: `${pct(d)}%` }}>
+              // Late days have no room for their label on a phone; the CSS hides them there.
+              <span
+                key={d}
+                class={`timeline__day${pct(d) > 80 ? " timeline__day--late" : ""}`}
+                style={{ left: `${pct(d)}%` }}
+              >
                 {formatDay(d)}
               </span>
             ))}

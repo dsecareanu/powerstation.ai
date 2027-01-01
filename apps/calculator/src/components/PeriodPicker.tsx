@@ -7,7 +7,7 @@ export function PeriodPicker(props: { value: Period; onChange: (p: Period) => vo
   ];
   return (
     <fieldset class="field">
-      <legend class="sr-only">Period</legend>
+      <legend class="ps-visually-hidden">Period</legend>
       <div class="radio-row" role="radiogroup">
         {options.map((o) => (
           <label key={o.value} class="radio">

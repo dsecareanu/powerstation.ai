@@ -12,7 +12,7 @@ export function SizePicker(props: { value: number; onChange: (mw: number) => voi
 
   return (
     <fieldset class="field">
-      <legend class="sr-only">Data center size</legend>
+      <legend class="ps-visually-hidden">Data center size</legend>
       <div class="radio-row" role="radiogroup">
         {PRESETS.map((mw) => (
           <label key={mw} class="radio">

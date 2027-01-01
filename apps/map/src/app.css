@@ -33,8 +33,12 @@ select {
   border: 1px solid var(--ps-color-border);
   border-radius: var(--ps-radius-md);
   padding: 6px 10px;
-  min-height: 40px;
+  min-height: 44px;
   cursor: pointer;
+}
+/* iOS Safari ignores min-height on a select, so it needs a height. */
+select {
+  height: 44px;
 }
 button[aria-pressed="true"],
 button[aria-selected="true"] {
@@ -114,7 +118,8 @@ button:disabled {
   max-height: calc(100vh - 230px);
   background: var(--map-sea);
   border-radius: var(--ps-radius-md);
-  touch-action: pinch-zoom;
+  /* A swipe that starts on the map scrolls the page. Zoomed in, it moves the map (.pannable). */
+  touch-action: manipulation;
   user-select: none;
 }
 .mapview svg.pannable {
@@ -339,7 +344,7 @@ button:disabled {
   gap: 4px;
 }
 .zoom button {
-  width: 40px;
+  width: 44px;
   padding: 0;
 }
 
@@ -358,7 +363,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
 }
 .legend__explain {
   margin: 4px 0;
@@ -575,13 +580,13 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   margin-right: var(--ps-space-1);
 }
 .place__sizes input[type="number"] {
   font: inherit;
   width: 7em;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--ps-space-2);
   color: inherit;
   background: var(--ps-color-surface);
@@ -738,7 +743,7 @@ button:disabled {
   margin-top: 6px;
 }
 .timeline__controls > button {
-  min-width: 40px;
+  min-width: 44px;
 }
 .timeline__track {
   position: relative;
@@ -795,7 +800,8 @@ button:disabled {
   transform: none;
 }
 @media (max-width: 480px) {
-  .timeline__day:nth-child(odd) {
+  .timeline__day:nth-child(odd),
+  .timeline__day--late {
     visibility: hidden;
   }
   .timeline__jump {

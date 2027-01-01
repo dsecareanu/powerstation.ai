@@ -92,6 +92,10 @@ input[type="number"] {
   width: 100%;
   max-width: 24rem;
 }
+/* iOS Safari ignores min-height on a select, so it needs a height. */
+select {
+  height: 2.75rem;
+}
 .radio-row {
   display: flex;
   flex-wrap: wrap;
