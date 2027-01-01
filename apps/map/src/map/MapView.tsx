@@ -4,6 +4,7 @@ import { geoAzimuthalEqualArea, geoPath } from "d3-geo";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { FlowAt } from "../data/metrics";
+import type { Placement } from "../datacenter";
 import { binFor, LAYERS, type LayerId } from "../layers";
 import { layerValue, type Model, pairKey } from "../model";
 import { formatPower } from "@powerstation/ui";
@@ -21,6 +22,10 @@ interface Props {
   model: Model;
   hour: number;
   flows: FlowAt[];
+  /** The placed data center, or null. */
+  dataCenter: Placement | null;
+  /** Keys of the borders at 90% of their limit or more with the data center. */
+  fullBorders: string[];
   layer: LayerId;
   selectedNode: string | null;
   selectedPair: string | null;
@@ -96,6 +101,11 @@ export function MapView(props: Props) {
     x * view.k + view.x,
     y * view.k + view.y,
   ];
+
+  const nodeOnScreen = (id: string): [number, number] => {
+    const c = model.index.byId.get(id)!.centroid;
+    return toScreen(project(c.lon, c.lat) as [number, number]);
+  };
 
   const show = (v: View) => {
     viewRef.current = v;
@@ -246,23 +256,30 @@ export function MapView(props: Props) {
         </g>
         <g class="flows">
           {flows.map((f) => {
-            const a = model.index.byId.get(f.from)!.centroid;
-            const b = model.index.byId.get(f.to)!.centroid;
             const key = pairKey(f);
             return (
               <Flow
                 key={key}
                 flow={f}
-                a={toScreen(project(a.lon, a.lat) as [number, number])}
-                b={toScreen(project(b.lon, b.lat) as [number, number])}
+                a={nodeOnScreen(f.from)}
+                b={nodeOnScreen(f.to)}
                 px={px}
                 selected={props.selectedPair === key}
-                label={flowLabel(model, f)}
+                full={props.fullBorders.includes(key)}
+                label={
+                  flowLabel(model, f) +
+                  (props.fullBorders.includes(key)
+                    ? " Full: at 90% or more of its limit with the data center."
+                    : "")
+                }
                 {...activate(() => props.onSelectPair(key))}
               />
             );
           })}
         </g>
+        {props.dataCenter ? (
+          <DataCenterMark dc={props.dataCenter} model={model} px={px} at={nodeOnScreen} />
+        ) : null}
       </svg>
       <div class="zoom" role="group" aria-label="Zoom">
         <button type="button" onClick={() => zoom(1.5)} aria-label="Zoom in">
@@ -289,6 +306,31 @@ export function MapView(props: Props) {
   );
 }
 
+/** The placed data center: an ink square with its size beside it. */
+function DataCenterMark(props: {
+  dc: Placement;
+  model: Model;
+  px: number;
+  at: (nodeId: string) => [number, number];
+}) {
+  const { dc, px } = props;
+  const [x, y] = props.at(dc.nodeId);
+  const name = props.model.index.byId.get(dc.nodeId)!.name;
+  return (
+    <g
+      class="dc-mark"
+      transform={`translate(${x} ${y}) scale(${px})`}
+      role="img"
+      aria-label={`Data center, ${formatPower(dc.mw)}, in ${name}`}
+    >
+      <rect x="-7" y="-7" width="14" height="14" />
+      <text x="12" y="5" aria-hidden="true">
+        {formatPower(dc.mw)}
+      </text>
+    </g>
+  );
+}
+
 /**
  * One border flow: round dots that move from the exporting to the importing side. Dot size shows
  * MW (area-true). The dots are a round-capped dash pattern on one path, animated with CSS
@@ -303,6 +345,8 @@ function Flow(props: {
   /** viewBox units per CSS px. */
   px: number;
   selected: boolean;
+  /** Draw the "full" mark: a bar across the line, with the word. */
+  full: boolean;
   label: string;
   onClick: () => void;
   onKeyDown: (e: KeyboardEvent) => void;
@@ -374,6 +418,17 @@ function Flow(props: {
           </g>
         </>
       )}
+      {props.full ? (
+        <g class="flow__full" transform={`translate(${mx} ${my}) scale(${px})`}>
+          <g transform={`rotate(${angle})`}>
+            <path class="flow__full-halo" d="M0,-11L0,11" />
+            <path d="M0,-11L0,11" />
+          </g>
+          <text y="24" text-anchor="middle" aria-hidden="true">
+            full
+          </text>
+        </g>
+      ) : null}
       {props.selected && v !== null ? (
         <text
           x={mx}
@@ -383,7 +438,7 @@ function Flow(props: {
           style={{ fontSize: `${15 * px}px`, strokeWidth: `${4 * px}px` }}
         >
           {formatPower(Math.abs(v))}
-          {state === "planned" ? " planned" : ""}
+          {state === "planned" || state === "modelled" ? ` ${state}` : ""}
         </text>
       ) : null}
     </g>

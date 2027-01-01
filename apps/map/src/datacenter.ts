@@ -66,6 +66,8 @@ export interface BorderChange {
   limitSource: "published" | "highest";
   /** The flow into the country is at FULL_SHARE of the limit or more. */
   full: boolean;
+  /** It was already full before the data center. */
+  fullBefore: boolean;
 }
 
 export type PlacementResult =
@@ -94,7 +96,7 @@ export function placementAt(
   if (hour >= m.measuredEnd) return { state: "future" };
   const missing: string[] = [];
   const noLimit: string[] = [];
-  const rows: (Omit<BorderChange, "after" | "full"> & { room: number })[] = [];
+  const rows: (Omit<BorderChange, "after" | "full" | "fullBefore"> & { room: number })[] = [];
   for (const p of m.pairs) {
     const into = p.to === dc.nodeId;
     if (!into && p.from !== dc.nodeId) continue;
@@ -132,7 +134,8 @@ export function placementAt(
   const covered = Math.min(dc.mw, totalRoom);
   const borders = rows.map(({ room, ...r }): BorderChange => {
     const after = r.before.value + (totalRoom > 0 ? (covered * room) / totalRoom : 0);
-    return { ...r, after, full: after > 0 && after >= FULL_SHARE * r.limit };
+    const isFull = (mw: number) => mw > 0 && mw >= FULL_SHARE * r.limit;
+    return { ...r, after, full: isFull(after), fullBefore: isFull(r.before.value) };
   });
   const netBefore = rows.reduce((s, r) => s + r.before.value, 0);
   return {

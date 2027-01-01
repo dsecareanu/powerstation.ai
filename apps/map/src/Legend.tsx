@@ -12,6 +12,8 @@ export function Legend(props: {
   hasPlanned: boolean;
   /** True when at least one country has a load forecast for the selected hour. */
   forecastHere: boolean;
+  /** True when a data center is on the map: its marks are added to the key. */
+  hasDataCenter: boolean;
   onLayer: (l: LayerId) => void;
 }) {
   const L = LAYERS[props.layer];
@@ -100,6 +102,22 @@ export function Legend(props: {
           </svg>
           Country with no data for this hour
         </li>
+        {props.hasDataCenter ? (
+          <>
+            <li>
+              <svg width="16" height="16" aria-hidden="true" class="dc-mark">
+                <rect x="1" y="1" width="14" height="14" />
+              </svg>
+              Data center you placed
+            </li>
+            <li>
+              <svg width="16" height="16" aria-hidden="true" class="flow__full">
+                <path d="M8,1L8,15" />
+              </svg>
+              Full: border at 90% or more of its limit
+            </li>
+          </>
+        ) : null}
       </ul>
     </section>
   );

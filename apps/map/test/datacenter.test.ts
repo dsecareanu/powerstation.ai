@@ -157,10 +157,10 @@ test("a flow above its limit gets no extra power", () => {
   );
   const r = ok(placementAt(m, RO, t(0), null));
   assert.deepEqual(
-    r.borders.map((b) => [b.neighbour, b.after, b.full]),
+    r.borders.map((b) => [b.neighbour, b.after, b.full, b.fullBefore]),
     [
-      ["BG", 900, true],
-      ["HU", 1000, false],
+      ["BG", 900, true, true],
+      ["HU", 1000, false, false],
     ],
   );
 });

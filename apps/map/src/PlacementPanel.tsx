@@ -107,9 +107,7 @@ export function PlacementPanel(props: Props) {
   );
 }
 
-function Placed(
-  props: Props & { dc: Placement; titleRef: preact.RefObject<HTMLHeadingElement> },
-) {
+function Placed(props: Props & { dc: Placement; titleRef: preact.RefObject<HTMLHeadingElement> }) {
   const { model, dc, result, limits } = props;
   const node = model.index.byId.get(dc.nodeId)!;
   const highest = limits.state === "ready" ? limits.highest : null;
@@ -169,8 +167,9 @@ function Placed(
           </p>
           {Math.round(result.notCovered) > 0 ? (
             <p>
-              <strong>Not covered: {formatPower(result.notCovered)}.</strong> The borders do not have
-              room for all of it. The rest would have to come from power plants inside the country.
+              <strong>Not covered: {formatPower(result.notCovered)}.</strong> The borders do not
+              have room for all of it. The rest would have to come from power plants inside the
+              country.
             </p>
           ) : null}
           <Borders model={model} borders={result.borders} />
@@ -242,7 +241,7 @@ function Borders(props: { model: Model; borders: BorderChange[] }) {
               {b.full ? (
                 <>
                   {" "}
-                  <span class="place__full">full</span>
+                  <span class="place__full">{b.fullBefore ? "already full" : "full"}</span>
                 </>
               ) : null}
             </td>
