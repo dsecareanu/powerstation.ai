@@ -3,6 +3,7 @@ import {
   type CapacityFile,
   type DatacentersFile,
   type EmissionFactorsFile,
+  type ForecastsFile,
   type StatusFile,
   type ZonesFile,
 } from "@powerstation/schema";
@@ -21,6 +22,7 @@ import {
   loadDatacenters,
   loadCapacity,
   loadEmissionFactors,
+  loadForecasts,
   loadPeriod,
   loadStatus,
   loadZones,
@@ -41,6 +43,8 @@ interface Base {
   capacity: CapacityFile | undefined;
   /** Undefined when the file could not be loaded. */
   emissionFactors: EmissionFactorsFile | undefined;
+  /** Day-ahead load forecast. Undefined when the file could not be loaded. */
+  forecasts: ForecastsFile | undefined;
 }
 
 type Loaded<T> =
@@ -68,14 +72,15 @@ function useLoaded<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
 }
 
 const loadBase = async (): Promise<Base> => {
-  const [status, zones, datacenters, capacity, emissionFactors] = await Promise.all([
+  const [status, zones, datacenters, capacity, emissionFactors, forecasts] = await Promise.all([
     loadStatus(),
     loadZones(),
     loadDatacenters(),
     loadCapacity(),
     loadEmissionFactors(),
+    loadForecasts(),
   ]);
-  return { status, zones, datacenters, capacity, emissionFactors };
+  return { status, zones, datacenters, capacity, emissionFactors, forecasts };
 };
 
 export function App() {
@@ -141,6 +146,7 @@ function Calculator({ base }: { base: Base }) {
     ...(datacenters ? [datacenters] : []),
     ...(base.capacity ? [base.capacity] : []),
     ...(base.emissionFactors ? [base.emissionFactors] : []),
+    ...(base.forecasts ? [base.forecasts] : []),
     ...(period.state === "ready"
       ? [...(period.data.generation ? [period.data.generation] : []), period.data.flows]
       : []),
@@ -273,7 +279,8 @@ export function runZone(
   zone: string,
   sizeMw: number,
   data: PeriodData,
-  base: Pick<Base, "capacity" | "emissionFactors" | "datacenters">,
+  base: Pick<Base, "capacity" | "emissionFactors" | "datacenters"> &
+    Partial<Pick<Base, "forecasts">>,
 ): CalcResult | null {
   // No generation file: calculate() marks the results that need it as missing.
   const generation = data.generation?.zones.find((z) => z.zone === zone);
@@ -287,5 +294,6 @@ export function runZone(
     capacity: base.capacity?.borders,
     emissionFactors: base.emissionFactors?.factors,
     datacenters: base.datacenters?.datacenters.filter((d) => d.zone === zone),
+    forecasts: base.forecasts,
   });
 }

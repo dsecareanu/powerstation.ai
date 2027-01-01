@@ -6,6 +6,8 @@ import {
   GENERATION_MISSING_REASON,
   describePeakPressure,
   directionLabel,
+  expectedLoadMissingReason,
+  forecastHours,
   formatInt,
   formatShare,
   formatUtc,
@@ -109,7 +111,7 @@ export function ResultColumn(props: ResultColumnProps) {
       </p>
       {r.generationMissing ? (
         <>
-          <MissingBlock title="Share of the zone's load" reason={GENERATION_MISSING_REASON} />
+          <ExpectedLoadBlock expected={r.expectedLoad} />
           <MissingBlock title="Hours that need imports" reason={GENERATION_MISSING_REASON} />
           <Block
             title="Pressure on interconnectors"
@@ -203,6 +205,31 @@ export function ResultColumn(props: ResultColumnProps) {
         </>
       )}
     </article>
+  );
+}
+
+/** Share of the day-ahead demand forecast, shown while measured load is not published. */
+function ExpectedLoadBlock(props: { expected: CalcResult["expectedLoad"] }) {
+  const e = props.expected;
+  const title = "Share of the zone's expected demand";
+  if (!e?.available) return <MissingBlock title={title} reason={expectedLoadMissingReason(e)} />;
+  return (
+    <Block
+      title={title}
+      method="size divided by the day-ahead demand forecast for the next 24 hours. This is a forecast, not measured demand, and it does not follow the period you picked."
+    >
+      <p class="big">
+        <AnimatedNumber value={e.shareOfMean * 100} format={(n) => formatShare(n / 100)} />{" "}
+        <span class="big-label">of the average expected demand</span>
+      </p>
+      <p>
+        Average expected demand {formatPower(e.meanMw)}. Highest {formatPower(e.maxMw)}. The data
+        center would be {formatShare(e.shareOfMax)} of the highest.
+      </p>
+      <p class="hint">
+        {forecastHours(e)}, from {formatUtc(e.window.start)} to {formatUtc(e.window.end)}.
+      </p>
+    </Block>
   );
 }
 
