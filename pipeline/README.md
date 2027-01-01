@@ -102,11 +102,18 @@ The job runs in the GitHub environment `data-publish`, with a 45-minute timeout.
 
 Requests run 3 at a time (`concurrency` in `src/build/run.ts`), inside the client limit of 2 per second and 120 per minute. A progress line comes every 50 requests, with the number of failed requests and the request rate over the last minute.
 
+**Slow ENTSO-E:** after 40 minutes (`--max-minutes 40` in the workflow) the update stops fetching and publishes what it has. The requests that are not done are treated like failed requests: the merge keeps the old values, and new hours without a value stay `missing`.
+
+- Order of the requests: flows, load forecasts, capacity. Capacity can wait best, because it is published a day ahead.
+- Each hour the lists start at another border or zone, so it is not always the same ones that are left out.
+- The run is green, with a "Partial update" warning on its page in GitHub Actions.
+- If a 30-day file is absent, the limit does not count: a partial 30-day file would keep its gaps.
+
 Bad data does not stop the run:
 
 - A Point without a usable quantity or position, a Period with an unknown resolution, or a TimeSeries with an unknown curve type or unit is left out. Its hours are `missing`. One warning line is logged per affected series. No value is invented.
 - A request that still fails after the client's retries is logged and skipped. For a flow border, both directions are needed: if one fails, the border is not updated in this run, and the merge keeps the old values. Capacity, forecasts and generation are skipped per direction or zone in the same way.
-- If more than half of the requests of a run fail, the run fails and nothing is uploaded.
+- If more than half of the requests that were tried fail, the run fails and nothing is uploaded.
 - A second HTTP 429 ban stops the run (see "Rate limits").
 
 Steps of one run:
@@ -127,7 +134,7 @@ Merge rule, for each hour of the new 30-day window:
 - Otherwise the hour is `missing`.
 - Hours older than the window are dropped.
 - A series that is in the old file but not in the new data stays. It may only be late. If it has no value left in the window, it is dropped.
-- `forecasts/next-24h.json` and `zones.json` are always new. The 7-day files are cut from the merged 30-day files. `status.json` is made again from the merged files.
+- `forecasts/next-24h.json` and `zones.json` are always new. One exception: a zone whose forecast request failed or was not done keeps its old load forecast for the hours that are still ahead. The 7-day files are cut from the merged 30-day files. `status.json` is made again from the merged files.
 
 If a 30-day file is absent on R2, or it has another `schema_version`, or it fails the schema check, the update ignores it. It then fetches all 30 days for that dataset.
 
