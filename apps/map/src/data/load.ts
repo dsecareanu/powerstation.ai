@@ -71,12 +71,26 @@ export async function loadDefault(): Promise<DefaultData> {
   return { status, zones, flows, generation, capacity, forecasts };
 }
 
+let flows30d: Promise<FlowsFile> | null = null;
+
+/**
+ * 30 days of flows, fetched once: for the 30-day view, and for the limits of borders without
+ * published capacity when a data center is placed. A failed request is not kept.
+ */
+export function loadFlows30d(): Promise<FlowsFile> {
+  flows30d ??= fetchFile<FlowsFile>(DATA_PATHS.flows30d, "flows").catch((e: unknown) => {
+    flows30d = null;
+    throw e;
+  });
+  return flows30d;
+}
+
 /** Loaded only when the user turns on the 30-day view. */
 export async function load30d(
   status: StatusFile,
 ): Promise<Pick<DefaultData, "flows" | "generation">> {
   const [flows, generation] = await Promise.all([
-    fetchFile<FlowsFile>(DATA_PATHS.flows30d, "flows"),
+    loadFlows30d(),
     fetchOptional<GenerationFile>(status, DATA_PATHS.generation30d, "generation"),
   ]);
   return { flows, generation };

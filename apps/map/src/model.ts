@@ -34,6 +34,8 @@ export interface Model {
   capacity: Map<string, TimeSeries>;
   /** Day-ahead load forecast per node: one series per zone, only when every zone has one. */
   loadForecast: Map<string, TimeSeries[]>;
+  /** Window of the load forecast file, ms (end exclusive). Null without the file. */
+  forecastWindow: { start: number; end: number } | null;
   /** False when the generation file is not published (restricted data). */
   hasGeneration: boolean;
   /** True when at least one hour of planned trade (scheduled exchanges) is published. */
@@ -60,23 +62,41 @@ export function buildModel(
     gen: generationIndex(generation ?? { zones: [] }, index),
     hours: timelineHours(flows.window.start, end),
     measuredEnd: measuredEndMs(flows),
-    capacity: aggregateCapacity(capacity, index),
+    capacity: aggregateCapacity(capacity, index, flows),
     loadForecast: forecastIndex(forecasts, index),
+    forecastWindow: forecasts
+      ? { start: toMs(forecasts.window.start), end: toMs(forecasts.window.end) }
+      : null,
     hasGeneration: (generation?.zones.length ?? 0) > 0,
     hasPlanned: pairs.some((p) => p.scheduled?.series.states.some((s) => s !== "missing")),
   };
 }
 
-/** Sum the zone directions of a capacity file into node directions; borders inside a node drop. */
+/**
+ * Sum the zone directions of a capacity file into node directions; borders inside a node drop.
+ * A node direction is left out when one of its zone borders (from the physical flows) has no
+ * published capacity: a partial sum must not be compared with the whole flow. Example:
+ * Germany to Denmark has a figure for DK1 and none for DK2.
+ */
 export function aggregateCapacity(
   file: CapacityFile | null,
   index: NodeIndex,
+  flows: Pick<FlowsFile, "borders">,
 ): Map<string, TimeSeries> {
+  const published = new Set((file?.borders ?? []).map((b) => `${b.from_zone}>${b.to_zone}`));
+  const partial = new Set<string>();
+  for (const b of flows.borders) {
+    if (b.kind !== "physical") continue;
+    const a = index.nodeOfZone.get(b.from_zone);
+    const z = index.nodeOfZone.get(b.to_zone);
+    if (!published.has(`${b.from_zone}>${b.to_zone}`)) partial.add(`${a}>${z}`);
+    if (!published.has(`${b.to_zone}>${b.from_zone}`)) partial.add(`${z}>${a}`);
+  }
   const acc = new Map<string, TimeSeries[]>();
   for (const b of file?.borders ?? []) {
     const a = index.nodeOfZone.get(b.from_zone);
     const z = index.nodeOfZone.get(b.to_zone);
-    if (!a || !z || a === z) continue;
+    if (!a || !z || a === z || partial.has(`${a}>${z}`)) continue;
     const list = acc.get(`${a}>${z}`) ?? [];
     list.push(b.series);
     acc.set(`${a}>${z}`, list);
