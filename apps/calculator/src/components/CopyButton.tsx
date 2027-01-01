@@ -25,7 +25,7 @@ export function CopyButton(props: { getText: () => string }) {
       <button type="button" class="button" onClick={copy}>
         Copy result
       </button>
-      <span class="sr-only" role="status" aria-live="polite">
+      <span class="ps-visually-hidden" role="status" aria-live="polite">
         {message}
       </span>
       <span class="copy-message" aria-hidden="true">
