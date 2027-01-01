@@ -1,5 +1,6 @@
 // Country panel: generation mix, load, net imports/exports at the selected hour.
 import { FUEL_TYPES } from "@powerstation/schema";
+import type { ComponentChildren } from "preact";
 import { Chart } from "./Chart";
 import { generationAt } from "./data/metrics";
 import { MISSING, type Point, toIso } from "./data/series";
@@ -20,6 +21,8 @@ interface Props {
   hour: number;
   onSelectNode: (id: string | null) => void;
   onHour: (ms: number) => void;
+  /** The data center part of the panel. */
+  children?: ComponentChildren;
 }
 
 export function CountryPanel(props: Props) {
@@ -48,7 +51,10 @@ export function CountryPanel(props: Props) {
       <section class="panel" aria-label="Country details">
         {picker}
         <p class="panel__lead">What one country uses, makes and trades at the selected hour.</p>
-        <p class="panel__hint">Tap a country on the map, or choose one here.</p>
+        <p class="panel__hint">
+          Tap a country on the map, or choose one here. Then you can place a data center in it.
+        </p>
+        {props.children}
       </section>
     );
   }
@@ -90,6 +96,7 @@ export function CountryPanel(props: Props) {
           Sum of {node.zones.length} bidding zones. Flows between them are not shown.
         </p>
       ) : null}
+      {props.children}
       <p class="panel__time">{formatHour(hour)}</p>
 
       <dl class="facts">

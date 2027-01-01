@@ -299,6 +299,37 @@ button:disabled {
   paint-order: stroke;
   stroke: var(--map-halo);
 }
+/* A border that the data center fills up: a bar across the line, plus the word. */
+.flow__full {
+  pointer-events: none;
+}
+.flow__full path {
+  fill: none;
+  stroke: var(--ps-color-text);
+  stroke-width: 3;
+}
+.flow__full .flow__full-halo {
+  stroke: var(--map-halo);
+  stroke-width: 7;
+}
+.flow__full text,
+.dc-mark text {
+  font-size: 13px;
+  font-weight: var(--ps-font-weight-bold);
+  fill: var(--ps-color-text);
+  paint-order: stroke;
+  stroke: var(--map-halo);
+  stroke-width: 4px;
+}
+/* The placed data center: an ink square (yellow is for "now" only). */
+.dc-mark {
+  pointer-events: none;
+}
+.dc-mark rect {
+  fill: var(--ps-color-text);
+  stroke: var(--ps-color-bg);
+  stroke-width: 2;
+}
 .zoom {
   position: absolute;
   top: 8px;
@@ -502,6 +533,92 @@ button:disabled {
 .mix__value {
   text-align: right;
   white-space: nowrap;
+}
+
+/* Place a data center */
+.place {
+  margin: var(--ps-space-3) 0;
+  padding: var(--ps-space-3) 0;
+  border-top: 1px solid var(--ps-color-border);
+  border-bottom: 1px solid var(--ps-color-border);
+}
+.place h3 {
+  margin: 0 0 var(--ps-space-2);
+  font-size: 1rem;
+}
+.place p {
+  margin: var(--ps-space-2) 0;
+}
+.place__primary {
+  min-height: 44px;
+  background: var(--ps-color-accent);
+  color: var(--ps-color-bg);
+  border-color: var(--ps-color-accent);
+  font-weight: var(--ps-font-weight-bold);
+}
+.place__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-1) var(--ps-space-2);
+  margin: var(--ps-space-2) 0;
+}
+.place__sizes {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.place__sizes legend {
+  padding: 0;
+  font-weight: var(--ps-font-weight-bold);
+}
+.place__sizes label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-right: var(--ps-space-1);
+}
+.place__sizes input[type="number"] {
+  font: inherit;
+  width: 7em;
+  min-height: 40px;
+  padding: 0 var(--ps-space-2);
+  color: inherit;
+  background: var(--ps-color-surface);
+  border: 1px solid var(--ps-color-border);
+  border-radius: var(--ps-radius-md);
+}
+.place__result {
+  font-weight: var(--ps-font-weight-bold);
+}
+.place__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.place__table caption {
+  text-align: left;
+  font-weight: var(--ps-font-weight-bold);
+  padding-bottom: var(--ps-space-1);
+}
+.place__table th,
+.place__table td {
+  padding: var(--ps-space-1) var(--ps-space-1) var(--ps-space-1) 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ps-color-border);
+}
+.place__table small {
+  display: block;
+  color: var(--ps-color-text-muted);
+}
+.place__full {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 var(--ps-space-1);
+  border: 1.5px solid var(--ps-color-text);
+  border-radius: var(--ps-radius-sm);
+  font-weight: var(--ps-font-weight-bold);
 }
 
 /* Panel charts */

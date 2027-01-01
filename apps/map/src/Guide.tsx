@@ -30,6 +30,11 @@ export function Guide() {
           <strong>Planned vs measured</strong> compares the plan with what happened on one border.
           Pick a border or tap a flow.
         </li>
+        <li>
+          <strong>Place a data center</strong> in a country to see how the flows on its borders
+          could change. The extra power is shared over the borders by free room. It is a simple
+          rule, not a grid simulation.
+        </li>
         <li>Times are in your local time zone.</li>
       </ul>
     </details>
